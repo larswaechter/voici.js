@@ -5,20 +5,27 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # required for npm trusted publishing (OIDC)
     steps:
       - name: Checkout
         uses: actions/checkout@v6
       - name: Setup Node
         uses: actions/setup-node@v6
         with:
-          node-version: '22.x'
+          node-version: '24.x'
           registry-url: 'https://registry.npmjs.org'
 
       - name: Cache dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.npm
           key: ${{ runner.os }}-modules-${{ hashFiles('**/package-lock.json') }}
+
+      - name: Update npm
+        # Trusted publishing requires npm >= 11.5.1
+        run: npm install -g npm@latest
 
       - name: Install dependencies
         run: npm ci
@@ -28,5 +35,3 @@ jobs:
         run: npm test
       - name: Publish package to NPM
         run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
