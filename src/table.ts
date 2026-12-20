@@ -1,13 +1,7 @@
-import orderBy from 'lodash/orderBy';
-import isNumber from 'lodash/isNumber';
-import isInteger from 'lodash/isInteger';
-import upperFirst from 'lodash/upperFirst';
-import isFunction from 'lodash/isFunction';
-
 import chalk, { ChalkInstance } from 'chalk';
 import { writeFileSync, OpenMode } from 'fs';
 
-import { arrayIncludes, isEmpty, stringify } from './helper';
+import { arrayIncludes, isEmpty, orderBy, stringify } from './helper';
 import { calculateAccumulation } from './accumulation';
 import {
   Config,
@@ -20,6 +14,10 @@ import {
   AccumulationRow,
   InferRowAttributesOrigin
 } from './config';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const isFn = (value: unknown): value is (...args: any[]) => any => typeof value === 'function';
+const isNum = (value: unknown): value is number => typeof value === 'number';
 
 type CellContent = [
   borderLeft: string,
@@ -144,7 +142,7 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
     if (isAccumulatedRowIndex(row)) return this.accumulatedRow[col];
 
     const cell = this.dataset[row][col];
-    if (isFunction(fillEmpty[col]) && isEmpty(cell)) return fillEmpty[col](this.dataset[row], row);
+    if (isFn(fillEmpty[col]) && isEmpty(cell)) return fillEmpty[col](this.dataset[row], row);
 
     return cell;
   }
@@ -383,7 +381,7 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
     const data = this.dataset.slice();
     const colNames = this.columnNames;
 
-    if (isNumber(header.width)) {
+    if (isNum(header.width)) {
       // Fixed width
       for (const name of colNames) widths.set(name, header.width);
     } else {
@@ -392,9 +390,7 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
         data.push(this.accumulatedRow as DatasetRow<TRow, TDColumns>); // TODO:
 
       const maxWidth =
-        isNumber(header.maxWidth) && header.maxWidth > 0
-          ? +header.maxWidth
-          : Number.MAX_SAFE_INTEGER;
+        isNum(header.maxWidth) && header.maxWidth > 0 ? +header.maxWidth : Number.MAX_SAFE_INTEGER;
 
       // Initalize with maxWidth / column text length
       for (const name of colNames)
@@ -541,7 +537,7 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
    * @returns the parsed cell text
    */
   private parseCellText(text: unknown) {
-    if (isNumber(text) && !isInteger(text)) return text.toFixed(this.config.body.precision);
+    if (isNum(text) && !Number.isInteger(text)) return text.toFixed(this.config.body.precision);
     return stringify(text);
   }
 
@@ -666,7 +662,7 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
 
         if (uppercase) text = text.toUpperCase();
         else if (lowercase) text = text.toLowerCase();
-        else if (upperfirst) text = upperFirst(text);
+        else if (upperfirst) text = text.charAt(0).toUpperCase() + text.slice(1);
 
         // Font style
         if (bold) styled = styled.bold;
@@ -781,7 +777,7 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
 
         // Highlight value
         if (
-          isFunction(highlightCell.func) &&
+          isFn(highlightCell.func) &&
           highlightCell.func(
             this.getDataCell(row, col),
             row,
@@ -832,7 +828,7 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
     // Background color
     const isDataRow = !isAccumulatedRowIndex(row);
 
-    if (isDataRow && isFunction(highlightRow.func) && highlightRow.func(this.dataset[row], row))
+    if (isDataRow && isFn(highlightRow.func) && highlightRow.func(this.dataset[row], row))
       return chalk.bgHex(highlightRow.bgColor)(content);
 
     if (striped && isDataRow && row % 2)
@@ -877,7 +873,7 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
 
     if (
       !isAccumulatedRowIndex(row) &&
-      isFunction(body.filterRow) &&
+      isFn(body.filterRow) &&
       !body.filterRow(this.dataset[row], row)
     )
       return '';
@@ -945,7 +941,7 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
     // Peek
     if (
       (Array.isArray(peek) && peek[0] + peek[1] < this.dataset.length) ||
-      (isNumber(peek) && peek > 0 && peek < this.dataset.length / 2)
+      (isNum(peek) && peek > 0 && peek < this.dataset.length / 2)
     ) {
       const [lowerTo, upperFrom] = Array.isArray(peek)
         ? [peek[0], this.dataset.length - peek[1]]

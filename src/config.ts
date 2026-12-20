@@ -1,5 +1,4 @@
-import _merge from 'lodash/merge';
-
+import { merge as _merge } from './helper';
 import { Row } from './table';
 import { Accumulation } from './accumulation';
 
@@ -245,10 +244,11 @@ export const mergePlainConfig = <TRow extends Row, TDColumns extends object>(
   _merge(config, {
     bgColorColumns: [],
     body: {
-      calculated: {
+      accumulation: {
         bgColor: ''
       },
       bgColor: '',
+      striped: false,
       highlightCell: {
         textColor: '',
         func: null

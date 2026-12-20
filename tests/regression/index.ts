@@ -87,3 +87,38 @@ describe('Regression: helpers and accumulation', () => {
     }
   });
 });
+
+describe('Regression: dependency-free helpers', () => {
+  it('toPlainString does not mutate the table config', () => {
+    const table = new voici.Table(data, {
+      header: { bgColor: '#ff0000' },
+      bgColorColumns: ['#00ff00']
+    });
+    table.toPlainString();
+    assert.strictEqual(table.config.header.bgColor, '#ff0000');
+    assert.deepStrictEqual(table.config.bgColorColumns, ['#00ff00']);
+  });
+
+  it('Sorts stably, multi-column, with nil values last (asc) / first (desc)', () => {
+    const rows = [
+      { a: 2, b: 'x' },
+      { a: null, b: 'y' },
+      { a: 1, b: 'z' },
+      { a: 2, b: 'a' },
+      { a: undefined, b: 'u' }
+    ];
+    const asc = new voici.Table(rows, {
+      sort: { columns: ['a', 'b'], directions: ['asc', 'asc'] }
+    });
+    assert.deepStrictEqual(
+      asc.dataset.map((r) => r.b),
+      ['z', 'a', 'x', 'y', 'u']
+    );
+
+    const desc = new voici.Table(rows, { sort: { columns: ['a'], directions: ['desc'] } });
+    assert.deepStrictEqual(
+      desc.dataset.map((r) => r.b),
+      ['u', 'y', 'x', 'a', 'z']
+    );
+  });
+});

@@ -1,9 +1,80 @@
-import isSet from 'lodash/isSet';
-import isMap from 'lodash/isMap';
-import isDate from 'lodash/isDate';
-import isString from 'lodash/isString';
-import isNumber from 'lodash/isNumber';
-import isPlainObject from 'lodash/isPlainObject';
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isNumber = (value: unknown): value is number => typeof value === 'number';
+const isSet = (value: unknown): value is Set<unknown> => value instanceof Set;
+const isMap = (value: unknown): value is Map<unknown, unknown> => value instanceof Map;
+const isDate = (value: unknown): value is Date => value instanceof Date;
+
+/**
+ * Checks whether the given value is `null` or `undefined`.
+ */
+export const isNil = (value: unknown): value is null | undefined => value == null;
+
+/**
+ * Checks whether the given value is a plain object (created by `{}`, `new Object()` or `Object.create(null)`).
+ */
+export const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === null || proto === Object.prototype;
+};
+
+/**
+ * Deeply merges `source` into a copy of `target`. Neither argument is mutated.
+ * Plain objects are merged recursively, arrays and all other values are replaced.
+ * `undefined` values in `source` are ignored.
+ *
+ * @param target the base object
+ * @param source the object whose values take precedence
+ * @returns the merged copy
+ */
+export const merge = <T extends object, S extends object>(target: T, source: S): T & S => {
+  const result: Record<string, unknown> = { ...(target as Record<string, unknown>) };
+
+  for (const [key, value] of Object.entries(source)) {
+    if (value === undefined) continue;
+
+    if (isPlainObject(value))
+      result[key] = merge(isPlainObject(result[key]) ? (result[key] as object) : {}, value);
+    else result[key] = Array.isArray(value) ? value.slice() : value;
+  }
+
+  return result as T & S;
+};
+
+/**
+ * Sorts the given rows (stable) by the given columns and directions.
+ * `null` values are placed after regular values, followed by `NaN` and `undefined` (reversed for `desc`).
+ *
+ * @param rows the rows to sort
+ * @param columns the columns to sort by
+ * @param directions the sort direction of each column
+ * @returns the sorted copy
+ */
+export const orderBy = <T>(
+  rows: T[],
+  columns: PropertyKey[],
+  directions: ('asc' | 'desc')[]
+): T[] => {
+  const rank = (value: unknown) =>
+    value === undefined ? 3 : isNumber(value) && isNaN(value) ? 2 : value === null ? 1 : 0;
+
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => {
+      for (let i = 0; i < columns.length; i++) {
+        const x = (a.row as Record<PropertyKey, unknown>)[columns[i]];
+        const y = (b.row as Record<PropertyKey, unknown>)[columns[i]];
+
+        let result = rank(x) - rank(y);
+        if (result === 0 && rank(x) === 0)
+          result = (x as number) > (y as number) ? 1 : (x as number) < (y as number) ? -1 : 0;
+        if (result !== 0) return directions[i] === 'desc' ? -result : result;
+      }
+
+      return a.index - b.index;
+    })
+    .map(({ row }) => row);
+};
 
 /**
  * Extract the types of the according attributes.
@@ -47,7 +118,7 @@ export const isEmpty = (value: any) => {
  * @returns the strinified value
  */
 export const stringify = (value: unknown): string => {
-  if (value == undefined || value == null) return '';
+  if (value == null) return '';
   if (typeof value === 'number' && isNaN(value)) return '';
   if (isString(value)) return value;
   if (isNumber(value)) return value.toString();
