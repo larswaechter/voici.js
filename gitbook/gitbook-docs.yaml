@@ -1,0 +1,11 @@
+$schema: https://api.gitbook.com/gitbook-docs.yaml
+site:
+  title: voici.js
+  structure:
+    - type: space
+      key: space-1
+      title: voici.js
+      path: voici.js
+      default: true
+      content:
+        directory: ./voici.js
