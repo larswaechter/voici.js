@@ -5,7 +5,7 @@ import upperFirst from 'lodash/upperFirst';
 import isFunction from 'lodash/isFunction';
 
 import chalk, { ChalkInstance } from 'chalk';
-import { openSync, writeFileSync, OpenMode } from 'fs';
+import { writeFileSync, OpenMode } from 'fs';
 
 import { arrayIncludes, isEmpty, stringify } from './helper';
 import { calculateAccumulation } from './accumulation';
@@ -141,7 +141,9 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
     const { body } = this.config;
     const { fillEmpty } = body;
 
-    const cell = row === -1 ? this.accumulatedRow[col] : this.dataset[row][col];
+    if (isAccumulatedRowIndex(row)) return this.accumulatedRow[col];
+
+    const cell = this.dataset[row][col];
     if (isFunction(fillEmpty[col]) && isEmpty(cell)) return fillEmpty[col](this.dataset[row], row);
 
     return cell;
@@ -165,21 +167,20 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
    * @returns the plain table string
    */
   toPlainString() {
-    const configBackup = this.config;
-    this._config = {
-      ...mergePlainConfig(this.config)
-    };
+    const configBackup = this._config;
 
-    this.build(true);
-    const {
-      header: { visible: headerVisible }
-    } = this._config;
+    try {
+      this._config = mergePlainConfig(configBackup);
+      this.build(true);
 
-    const str = headerVisible ? this.buildHeader() + '\n' + this.buildBody() : this.buildBody();
-
-    this._config = configBackup;
-
-    return str;
+      return this._config.header.visible
+        ? this.buildHeader() + '\n' + this.buildBody()
+        : this.buildBody();
+    } finally {
+      this._config = configBackup;
+      // Widths etc. were calculated with the plain config -> rebuild on next use
+      this.touched = true;
+    }
   }
 
   /**
@@ -208,9 +209,9 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
    * @param mode the file's open mode
    */
   exportFile(filepath: string, mode: OpenMode = 'w') {
-    const fd = openSync(filepath, mode);
-    writeFileSync(fd, this.toPlainString(), {
-      encoding: 'utf-8'
+    writeFileSync(filepath, this.toPlainString(), {
+      encoding: 'utf-8',
+      flag: mode as string
     });
   }
 
@@ -246,7 +247,8 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
   private getConsoleWidth() {
     const { padding } = this.config;
     const numberOfCols = this.columnNames.length;
-    return process.stderr.columns - numberOfCols * 2 * padding.size;
+    const columns = process.stdout.columns || process.stderr.columns || 80;
+    return columns - numberOfCols * 2 * padding.size;
   }
 
   /**
@@ -282,7 +284,8 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
       throw new Error(
         `Number of columns (${columns.length}) does not match number of directions (${directions.length})`
       );
-    this.dataset = orderBy(this.dataset, columns, directions);
+    // Assign directly: the `dataset` setter would apply `subset` a second time
+    this._dataset = orderBy(this._dataset, columns, directions);
   }
 
   /**
@@ -490,6 +493,33 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
   }
 
   /**
+   * Aligns the given (already cropped) text inside its column
+   * according to the `align` config and adds the cell padding.
+   *
+   * @param col the cell's column
+   * @param text the cell's text (not longer than the column width)
+   * @returns the cell content
+   */
+  private alignCellContent(
+    col: InferDatasetRowAttributesOrigin<TRow, TDColumns>,
+    text: string
+  ): CellContent {
+    const { align, padding } = this.config;
+    const free = this.getColumnWidth(col) - text.length;
+
+    switch (align) {
+      case 'CENTER': {
+        const left = Math.floor(free / 2) + padding.size;
+        return this.buildCellContent(left, text, left + (free % 2 ? 1 : 0));
+      }
+      case 'RIGHT':
+        return this.buildCellContent(free + padding.size, text, padding.size);
+      default:
+        return this.buildCellContent(padding.size, text, free + padding.size);
+    }
+  }
+
+  /**
    * Builds an empty cell content.
    *
    * @param col the cell's column
@@ -548,10 +578,15 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
    * @param overflow the text overflow for each solumn
    * @returns the subsequent lines
    */
-  private buildRowOverflow(row: RowIndex, overflow: string[]) {
-    const { align, padding } = this.config;
-
+  private buildRowOverflow(row: RowIndex | 'header', overflow: string[]) {
     let content = '\n';
+    const format = (
+      colName: InferDatasetRowAttributesOrigin<TRow, TDColumns>,
+      cell: CellContent
+    ) =>
+      row === 'header'
+        ? this.formatHeaderCellContent(colName, cell)
+        : this.formatBodyCellContent(row, colName, cell);
 
     // A overflowed row might have overflow as well (makes sense, right?)
     let hasOverflow = false;
@@ -561,53 +596,9 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
       const colWidth = this.getColumnWidth(colName);
       const text = overflow[i].substring(0, colWidth);
 
-      if (!text.length)
-        content +=
-          row == 0
-            ? this.formatHeaderCellContent(colName, this.buildEmptyCellContent(colName))
-            : this.formatBodyCellContent(row, colName, this.buildEmptyCellContent(colName));
+      if (!text.length) content += format(colName, this.buildEmptyCellContent(colName));
       else {
-        switch (align) {
-          case 'CENTER':
-            const paddingSize = colWidth - text.length;
-            const paddingLR = Math.floor(paddingSize / 2) + padding.size;
-            const cellContentCenter = this.buildCellContent(
-              paddingLR,
-              text,
-              paddingLR + (paddingSize % 2 ? 1 : 0)
-            );
-
-            content +=
-              row == 0
-                ? this.formatHeaderCellContent(colName, cellContentCenter)
-                : this.formatBodyCellContent(row, colName, cellContentCenter);
-            break;
-
-          case 'RIGHT':
-            const cellContentRight = this.buildCellContent(
-              colWidth - text.length + padding.size,
-              text,
-              padding.size
-            );
-
-            content +=
-              row == 0
-                ? this.formatHeaderCellContent(colName, cellContentRight)
-                : this.formatBodyCellContent(row, colName, cellContentRight);
-            break;
-
-          default:
-            const cellContentLeft = this.buildCellContent(
-              padding.size,
-              text,
-              colWidth - text.length + padding.size
-            );
-
-            content +=
-              row == 0
-                ? this.formatHeaderCellContent(colName, cellContentLeft)
-                : this.formatBodyCellContent(row, colName, cellContentLeft);
-        }
+        content += format(colName, this.alignCellContent(colName, text));
 
         // Cut overflow and check if there's more left
         overflow[i] = overflow[i].substring(colWidth);
@@ -618,18 +609,6 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
     if (hasOverflow) content += this.buildRowOverflow(row, overflow);
 
     return content;
-  }
-
-  /**
-   * Calculates the header cell padding.
-   * The padding is based on the column's width and its display name.
-   *
-   * @param col the cell's column
-   * @returns the cell padding
-   */
-  private calculateHeaderCellPadding(col: InferDatasetRowAttributesOrigin<TRow, TDColumns>) {
-    const { padding } = this.config;
-    return this.getColumnWidth(col) - this.getColumnDisplayName(col, true).length + padding.size;
   }
 
   /**
@@ -680,7 +659,7 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
         styled = styled.bgHex(bgColor);
       }
 
-      if (this.isBorder(text) && border.color.length) styled.hex(border.color);
+      if (this.isBorder(text) && border.color.length) styled = styled.hex(border.color);
       else if (i === textIndex) {
         // Text color
         if (textColor.length) styled = styled.hex(textColor);
@@ -710,32 +689,9 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
   private buildHeaderCell(
     col: InferDatasetRowAttributesOrigin<TRow, TDColumns>
   ): [content: string, overflow: string] {
-    const { align, padding } = this.config;
-
-    let content: CellContent;
     const displayName = this.getColumnDisplayName(col, true);
     const overflow = this.getColumnDisplayName(col).substring(this.getColumnWidth(col)).trim();
-
-    switch (align) {
-      case 'CENTER':
-        const paddingSize = this.getColumnWidth(col) - displayName.length;
-        const paddingLR = Math.floor(paddingSize / 2) + padding.size;
-        content = this.buildCellContent(
-          paddingLR,
-          displayName,
-          paddingLR + (paddingSize % 2 ? 1 : 0)
-        );
-        break;
-
-      case 'RIGHT':
-        const paddingL = this.calculateHeaderCellPadding(col);
-        content = this.buildCellContent(paddingL, displayName, padding.size);
-        break;
-
-      default:
-        const paddingR = this.calculateHeaderCellPadding(col);
-        content = this.buildCellContent(padding.size, displayName, paddingR);
-    }
+    const content = this.alignCellContent(col, displayName);
 
     return [this.formatHeaderCellContent(col, content), overflow];
   }
@@ -762,26 +718,11 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
       if (overflow.length) hasOverflow = true;
     }
 
-    if (hasOverflow) rowContent += this.buildRowOverflow(0, txtOverflow);
+    if (hasOverflow) rowContent += this.buildRowOverflow('header', txtOverflow);
 
     rowContent += '\n' + this.buildRowSeparator(header.separator);
 
     return rowContent;
-  }
-
-  /**
-   * Calculates the body cell padding.
-   *
-   * @param row the cell's row
-   * @param col the cell's column
-   * @returns the cell padding
-   */
-  private calculateBodyCellPadding(
-    row: RowIndex,
-    col: InferDatasetRowAttributesOrigin<TRow, TDColumns>
-  ) {
-    const { padding } = this.config;
-    return this.getColumnWidth(col) - this.getCellText(row, col).length + padding.size;
   }
 
   /**
@@ -871,30 +812,9 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
     row: RowIndex,
     col: InferDatasetRowAttributesOrigin<TRow, TDColumns>
   ): [content: string, overflow: string] {
-    const { align, padding } = this.config;
-
-    let content: CellContent;
-
-    const cellText = this.getCellText(row, col);
-    const overflow = this.getCellText(row, col, false).substring(this.getColumnWidth(col)).trim();
-
-    // Set cell content with according padding
-    switch (align) {
-      case 'CENTER':
-        const paddingSize = this.getColumnWidth(col) - cellText.length;
-        const paddingLR = Math.floor(paddingSize / 2) + padding.size;
-        content = this.buildCellContent(paddingLR, cellText, paddingLR + (paddingSize % 2 ? 1 : 0));
-        break;
-
-      case 'RIGHT':
-        const paddingL = this.calculateBodyCellPadding(row, col);
-        content = this.buildCellContent(paddingL, cellText, padding.size);
-        break;
-
-      default:
-        const paddingR = this.calculateBodyCellPadding(row, col);
-        content = this.buildCellContent(padding.size, cellText, paddingR);
-    }
+    const fullText = this.getCellText(row, col, false);
+    const content = this.alignCellContent(col, fullText.substring(0, this.getColumnWidth(col)));
+    const overflow = fullText.substring(this.getColumnWidth(col)).trim();
 
     return [this.formatBodyCellContent(row, col, content), overflow];
   }
@@ -910,10 +830,12 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
     const { bgColor, highlightRow, striped } = this.config.body;
 
     // Background color
-    if (isFunction(highlightRow.func) && highlightRow.func(this.dataset[row], row))
+    const isDataRow = !isAccumulatedRowIndex(row);
+
+    if (isDataRow && isFunction(highlightRow.func) && highlightRow.func(this.dataset[row], row))
       return chalk.bgHex(highlightRow.bgColor)(content);
 
-    if (striped && row % 2)
+    if (striped && isDataRow && row % 2)
       return (bgColor.length ? chalk.bgHex(bgColor) : chalk.bgHex('#444444'))(content);
 
     if (bgColor.length) return chalk.bgHex(bgColor)(content);
@@ -932,7 +854,7 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
     const { color, groupSize, horizontal } = border;
 
     let str =
-      horizontal.length && row < this.dataset.length - 1 && (row + 1) % groupSize === 0
+      horizontal.length && row >= 0 && row < this.dataset.length - 1 && (row + 1) % groupSize === 0
         ? '\n' + this.buildRowSeparator(horizontal)
         : '';
 
@@ -953,7 +875,12 @@ export class Table<TRow extends Row, TDColumns extends object = never> {
     let rowContent = '';
     let hasOverflow = false;
 
-    if (isFunction(body.filterRow) && !body.filterRow(this.dataset[row], row)) return '';
+    if (
+      !isAccumulatedRowIndex(row) &&
+      isFunction(body.filterRow) &&
+      !body.filterRow(this.dataset[row], row)
+    )
+      return '';
 
     // Overflowed text that did not fit in 1 single row
     const txtOverflow: string[] = [];

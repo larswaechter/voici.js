@@ -34,7 +34,8 @@ export const isEmpty = (value: any) => {
   if (isString(value) && !value.trim().length) return true;
   if (isSet(value) && !value.size) return true;
   if (isMap(value) && !value.size) return true;
-  if (typeof value === 'object' && !Object.keys(value).length) return true;
+  // Only plain objects and arrays can be "empty" (not e.g. `Date`)
+  if ((isPlainObject(value) || Array.isArray(value)) && !Object.keys(value).length) return true;
 
   return false;
 };
