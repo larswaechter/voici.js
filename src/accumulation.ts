@@ -93,7 +93,7 @@ export const calculateAccumulation = (data: unknown[], func: AccumulationFunctio
 
 /**
  * Counts the number of values (non-empty cells).
- * The following values are considered as empty: `null`, `undefined`, empty `string`.
+ * The values `null` and `undefined` are considered as empty.
  *
  * @param data the dataset
  * @returns the number of values
@@ -143,7 +143,7 @@ export const calculateGeometricMean = (data: number[]) => {
     counter++;
   }
 
-  return Math.pow(product, 1 / counter);
+  return counter ? Math.pow(product, 1 / counter) : null;
 };
 
 /**
@@ -162,7 +162,7 @@ export const calculateHarmonicMean = (data: number[]) => {
     counter++;
   }
 
-  return counter / sum;
+  return counter ? counter / sum : null;
 };
 
 /**
@@ -200,7 +200,7 @@ export const calculateMax = (data: number[]) => {
     if (!_isNil(value) && value > max) max = value;
   }
 
-  return max;
+  return max === -Infinity ? null : max;
 };
 
 /**
@@ -229,7 +229,8 @@ export const calculateMean = (data: number[]) => {
  * @returns the calculated median
  */
 export const calculateMedian = (data: number[]) => {
-  const sorted = data.slice().sort((a, b) => a - b);
+  const sorted = data.filter((value) => !_isNil(value)).sort((a, b) => a - b);
+  if (!sorted.length) return null;
   const middle = Math.floor(sorted.length / 2);
 
   if (sorted.length % 2 === 0) return (sorted[middle - 1] + sorted[middle]) / 2;
@@ -266,7 +267,7 @@ export const calculateMin = (data: number[]) => {
     if (!_isNil(value) && value < min) min = value;
   }
 
-  return min;
+  return min === Infinity ? null : min;
 };
 
 /**
@@ -278,14 +279,16 @@ export const calculateMin = (data: number[]) => {
 export const calculateRange = (data: number[]) => {
   let min = Infinity;
   let max = -Infinity;
+  let counter = 0;
 
   for (const value of data) {
     if (_isNil(value)) continue;
+    counter++;
     if (value < min) min = value;
     if (value > max) max = value;
   }
 
-  return max - min;
+  return counter ? max - min : null;
 };
 
 /**
