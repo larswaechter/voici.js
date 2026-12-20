@@ -1,6 +1,5 @@
 import 'mocha';
 import assert from 'assert';
-import _cloneDeep from 'lodash/cloneDeep';
 import { readFileSync } from 'fs';
 
 import * as voici from '../../dist/index';
@@ -94,7 +93,7 @@ describe('Mixin', () => {
   });
 
   it('Empty', () => {
-    const data = _cloneDeep(defaultData);
+    const data = structuredClone(defaultData);
     data[0].firstname = '';
     data[1].lastname = '';
     data[2].email = '';

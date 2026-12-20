@@ -1,7 +1,6 @@
-import _isNil from 'lodash/isNil';
 import { InferAttributes } from './config';
 
-import { countOccurrences } from './helper';
+import { countOccurrences, isNil as _isNil } from './helper';
 import { Row } from './table';
 
 export type Accumulation<TRow extends Row, TDColumns extends object> = {
