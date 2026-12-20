@@ -1,7 +1,7 @@
 Feel free to contribute to voici.js:
 
 1. Create a fork
-2. Create a new branch from `main`
+2. Create a new branch from `release` (or `main` if not existing)
 3. Make your changes
 4. Run prettier: `npm run prettier`
 5. Run linter: `npm run lint`

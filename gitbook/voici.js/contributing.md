@@ -12,7 +12,7 @@ Check out the contribution guide on [GitHub](https://github.com/larswaechter/voi
 
 ### Workflow
 
-Create a branch from `main`, then run `npm run prettier`, `npm run lint` and `npm test` before opening a pull request.
+Create a branch from `release` (or `main` if not existing), then run `npm run prettier`, `npm run lint` and `npm test` before opening a pull request.
 
 ### Tests
 
