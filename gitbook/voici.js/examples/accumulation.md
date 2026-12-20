@@ -12,15 +12,21 @@ Accumulation allows you to calculate a value based on all the cells inside a giv
 
 * SUM
 * MEAN
-* MAX
-* VARIANCE
+* MEDIAN
+* MIN / MAX / RANGE
+* COUNT
+* VAR / STD
 * ...
 
 {% hint style="warning" %}
-The values `null` and `undefined` are excluded from accumulation.
+The values `null` and `undefined` are excluded from accumulation. If a column has no values left, its accumulated cell stays empty.
 {% endhint %}
 
-Using the `accumulation` options you can provide the accumulated `columns`, a `bgColor` and a line `separator`. Inside `columns` provide the desired column you'd like to accumulate and the `AccumulationFunction` to apply.
+Using the `accumulation` options you can provide the accumulated `columns`, a `bgColor` and a line `separator`. Inside `columns` provide an object that maps each column you'd like to accumulate to the `AccumulationFunction` to apply.
+
+{% hint style="info" %}
+The accumulated row is not passed to `filterRow`, `highlightRow` or `fillEmpty`, and it is not striped.
+{% endhint %}
 
 ```javascript
 import { Table, AccumulationFunction } from 'voici.js'
@@ -37,11 +43,9 @@ const config = {
   body: {
     accumulation: {
       separator: '-',
-      columns: [
-        {
-          'age': AccumulationFunction.MEAN
-        }
-      ]
+      columns: {
+        age: AccumulationFunction.MEAN
+      }
     }
   }
 };
