@@ -21,6 +21,14 @@ const table = new Table(data);
 table.exportFile('export.txt');
 ```
 
+By default an existing file is overwritten. Pass a [file system flag](https://nodejs.org/api/fs.html#file-system-flags) as second argument to change that, for example `table.exportFile('export.txt', 'a')` to append.
+
+If you just need the text, use `toPlainString()` instead. It returns the table without any styling and leaves the table itself untouched, so you can keep calling `print()` afterwards:
+
+```javascript
+const plain = table.toPlainString();
+```
+
 {% code title="export.txt" %}
 ```
   firstname    lastname    age  

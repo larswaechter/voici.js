@@ -11,9 +11,9 @@ description: A Node.js library for pretty printing your data on the terminal🎨
 * Dynamic columns
 * Column sizing
 * Accumulation
+* Sorting & slicing
 * Table export
 * Type System
-* Sorting
 
 ![Preview](.gitbook/assets/carbon_large.png)
 

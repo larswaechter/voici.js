@@ -30,6 +30,14 @@ voici.js supports array of objects (`{}[]`) and array of arrays (`[][]`) as data
 
 <details>
 
+<summary>Can I use the table output in a file or log?</summary>
+
+Yes. Use `toPlainString()` or `exportFile()` to get the table without any colors or font styles. See [Export](../examples/export.md).
+
+</details>
+
+<details>
+
 <summary>Why not just use <code>console.table</code>, which is natively supported?</summary>
 
 voici.js comes with much more useful [features](../). `console.table` in contrast does not really provide much functionality apart from printing the data.
